@@ -8,7 +8,7 @@ export const FigmaColorValueSchema = z.object({
 });
 
 export const FigmaVariableResolvedValueSchema = z.object({
-  resolvedValue: z.union([FigmaColorValueSchema, z.number(), z.string()]),
+  resolvedValue: z.union([FigmaColorValueSchema, z.number(), z.string(), z.boolean()]),
   alias: z.string().nullable().optional(),
   aliasName: z.string().optional(),
 });
@@ -17,7 +17,7 @@ export const FigmaVariableSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().optional(),
-  type: z.enum(['COLOR', 'FLOAT', 'STRING']),
+  type: z.enum(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']),
   valuesByMode: z.record(z.string(), z.unknown()).optional(),
   resolvedValuesByMode: z.record(z.string(), FigmaVariableResolvedValueSchema),
   scopes: z.array(z.string()).optional(),
@@ -39,7 +39,7 @@ export const TokenItemSchema = z.object({
   group: z.string(),
   subGroup: z.string(),
   label: z.string(),
-  type: z.enum(['COLOR', 'FLOAT', 'STRING', 'UNKNOWN']),
+  type: z.enum(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'UNKNOWN']),
   value: z.unknown(),
   displayValue: z.string(),
   cssValue: z.string(),

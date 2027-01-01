@@ -17,8 +17,16 @@ export const Card: React.FC<{
   return (
     <div 
       onClick={() => onSelect(item.id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        onSelect(item.id);
+      }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
       className={`
-        group relative flex flex-col rounded-xl border transition-all duration-200 cursor-pointer overflow-hidden
+        group relative flex flex-col rounded-xl border transition-all duration-200 cursor-pointer overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400
         ${selected 
           ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500' 
           : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 hover:bg-zinc-800/50'}
@@ -45,7 +53,7 @@ export const Card: React.FC<{
           </div>
         )}
 
-        {item.type === 'STRING' && (
+        {(item.type === 'STRING' || item.type === 'BOOLEAN') && (
            <div className="px-4 text-center">
              <span className="text-xl font-bold text-zinc-500 truncate w-full block">
                 {item.displayValue}
@@ -68,7 +76,7 @@ export const Card: React.FC<{
            </div>
            <button 
              onClick={handleCopy}
-             className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 rounded-md transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+             className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 rounded-md transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
              title="Copy value"
             >
               <Copy size={14} />

@@ -1,150 +1,32 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Download, Copy, Trash2, Layers, Check, Grid, Search, Palette, Type, Ruler, Filter, ChevronDown, RefreshCcw, CloudUpload } from 'lucide-react';
-import { TokenItem, FigmaColorValue } from './types';
-import { figmaColorToHex, figmaColorToRgba, downloadBlob, jsonToCSV } from './lib/utils';
-
-// --- DEMO DATA ---
-const DEMO_DATA_STR = JSON.stringify({
-  "id": "demo-collection",
-  "name": "Demo Collection",
-  "modes": { "mode-1": "Default" },
-  "variableIds": [],
-  "variables": [
-    // Colors - Lynch Gray Series
-    ...[50, 100, 200, 300, 400, 500, 600, 700, 800, 900].map((step, i) => ({
-      "id": `color-lynch-${step}`,
-      "name": `Color/Lynch Gray/${step}`,
-      "type": "COLOR",
-      "resolvedValuesByMode": {
-        "mode-1": { "resolvedValue": { "r": 0.4 + (i * 0.05), "g": 0.45 + (i * 0.05), "b": 0.5 + (i * 0.05), "a": 1 } }
-      }
-    })),
-    // Colors - Azure Radiance
-    ...[50, 100, 200, 300, 400, 500, 600, 700, 800, 900].map((step, i) => ({
-      "id": `color-azure-${step}`,
-      "name": `Color/Azure Radiance/${step}`,
-      "type": "COLOR",
-      "resolvedValuesByMode": {
-        "mode-1": { "resolvedValue": { "r": 0.0 + (i * 0.02), "g": 0.5 - (i * 0.05), "b": 1.0 - (i * 0.05), "a": 1 } }
-      }
-    })),
-    // Colors - Semantic
-    { "id": "sem-success", "name": "Color/Semantic/Success", "type": "COLOR", "resolvedValuesByMode": { "mode-1": { "resolvedValue": { "r": 0.1, "g": 0.8, "b": 0.3, "a": 1 } } } },
-    { "id": "sem-warning", "name": "Color/Semantic/Warning", "type": "COLOR", "resolvedValuesByMode": { "mode-1": { "resolvedValue": { "r": 0.9, "g": 0.7, "b": 0.1, "a": 1 } } } },
-    { "id": "sem-error", "name": "Color/Semantic/Error", "type": "COLOR", "resolvedValuesByMode": { "mode-1": { "resolvedValue": { "r": 0.9, "g": 0.2, "b": 0.2, "a": 1 } } } },
-    
-    // Spacing
-    { "id": "size-xs", "name": "Size/Spacing/XS", "type": "FLOAT", "resolvedValuesByMode": { "mode-1": { "resolvedValue": 4 } } },
-    { "id": "size-sm", "name": "Size/Spacing/SM", "type": "FLOAT", "resolvedValuesByMode": { "mode-1": { "resolvedValue": 8 } } },
-    { "id": "size-md", "name": "Size/Spacing/MD", "type": "FLOAT", "resolvedValuesByMode": { "mode-1": { "resolvedValue": 16 } } },
-    { "id": "size-lg", "name": "Size/Spacing/LG", "type": "FLOAT", "resolvedValuesByMode": { "mode-1": { "resolvedValue": 24 } } },
-    { "id": "size-xl", "name": "Size/Spacing/XL", "type": "FLOAT", "resolvedValuesByMode": { "mode-1": { "resolvedValue": 32 } } },
-
-    // Font Families
-    { "id": "font-main", "name": "Font/Family/Primary", "type": "STRING", "resolvedValuesByMode": { "mode-1": { "resolvedValue": "Inter" } } },
-    { "id": "font-mono", "name": "Font/Family/Mono", "type": "STRING", "resolvedValuesByMode": { "mode-1": { "resolvedValue": "JetBrains Mono" } } }
-  ]
-});
-
-// --- Helper Functions ---
-
-import { FigmaExportSchema } from './lib/schemas';
-
-const parseTokens = (content: string): TokenItem[] => {
-  try {
-    const json = JSON.parse(content);
-    const parsed = FigmaExportSchema.safeParse(json);
-    
-    if (!parsed.success) {
-      console.error("Zod Validation Error:", parsed.error);
-      throw new Error("Invalid format: " + parsed.error.issues[0].message);
-    }
-
-    const data = parsed.data;
-    if (!data.variables) {
-      throw new Error("Invalid format: 'variables' array missing.");
-    }
-
-    const defaultModeId = Object.keys(data.modes)[0] || 'mode-1';
-
-    return data.variables.map(v => {
-      const resolvedEntry = v.resolvedValuesByMode[defaultModeId];
-      const rawValue = resolvedEntry?.resolvedValue;
-
-      let displayValue: string;
-      let cssValue: string;
-
-      if (v.type === 'COLOR') {
-        const colorVal = rawValue as FigmaColorValue;
-        if(colorVal && typeof colorVal.r === 'number') {
-           displayValue = figmaColorToHex(colorVal);
-           cssValue = figmaColorToRgba(colorVal);
-        } else {
-           displayValue = '#000000';
-           cssValue = 'rgb(0,0,0)';
-        }
-      } else if (v.type === 'FLOAT') {
-        const numVal = rawValue as number;
-        displayValue = `${numVal}px`;
-        cssValue = `${numVal}px`;
-      } else {
-        displayValue = String(rawValue);
-        cssValue = String(rawValue);
-      }
-
-      const path = v.name.split('/');
-      const group = path[0] || 'Other';
-      const label = path[path.length - 1];
-      const subGroup = path.length > 2 ? path.slice(1, -1).join(' / ') : '';
-
-      return {
-        id: v.id,
-        name: v.name,
-        group,
-        subGroup,
-        label,
-        type: v.type,
-        value: rawValue,
-        displayValue,
-        cssValue,
-        originalData: v
-      };
-    });
-  } catch (e) {
-    console.error("Parsing Error", e);
-    throw e;
-  }
-};
-
+import { Download, Copy, Trash2, Layers, Check, Grid, Search, Palette, Type, Ruler, Filter, ChevronDown, RefreshCcw, CloudUpload, Braces } from 'lucide-react';
+import { TokenItem } from './types';
+import { downloadBlob, jsonToCSV, toCssVariables } from './lib/utils';
+import { buildTokens, parseDocument, TokenDocument } from './lib/tokens';
+import { DEMO_DATA_STR } from './lib/demo';
 import { Card } from './components/ui/Card';
 
 // --- Main App Component ---
 
 const App: React.FC = () => {
   // Initialize with Demo Data
-  const [data, setData] = useState<TokenItem[]>(() => parseTokens(DEMO_DATA_STR));
+  const [doc, setDoc] = useState<TokenDocument>(() => parseDocument(DEMO_DATA_STR));
+  const [modeId, setModeId] = useState(() => Object.keys(doc.modes)[0] || 'mode-1');
+  const data = useMemo(() => buildTokens(doc, modeId), [doc, modeId]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [dragActive, setDragActive] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState<string>('ALL');
   
-  // Filtering State
+  // Filtering State (what the user hid, so that new data is visible by default)
   const [filterOpen, setFilterOpen] = useState(false);
-  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set(['COLOR', 'FLOAT', 'STRING', 'UNKNOWN']));
-  const [visibleSubGroups, setVisibleSubGroups] = useState<Set<string>>(new Set());
+  const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
+  const [hiddenSubGroups, setHiddenSubGroups] = useState<Set<string>>(new Set());
 
   const [toast, setToast] = useState<{msg: string, type: 'success' | 'error'} | null>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Initialize filters when data changes
-  useEffect(() => {
-     if (data.length > 0) {
-        // Automatically select all subgroups when data loads
-        const allSubs = new Set(data.map(i => i.subGroup || 'General'));
-        setVisibleSubGroups(allSubs);
-     }
-  }, [data]);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Close filter on click outside
   useEffect(() => {
@@ -160,43 +42,53 @@ const App: React.FC = () => {
   // --- Logic ---
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
+    clearTimeout(toastTimer.current);
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
   }, []);
 
-  const loadData = useCallback((content: string) => {
+  const loadData = useCallback((content: string, successMsg?: string) => {
     try {
-      const items = parseTokens(content);
-      setData(items);
-      setSelectedIds(new Set()); // Reset selections
-      showToast(`Successfully imported ${items.length} tokens`, 'success');
-    } catch {
-      showToast('Failed to parse file. Ensure it is a valid Figma Variables Export JSON.', 'error');
+      const next = parseDocument(content);
+      setDoc(next);
+      setModeId(Object.keys(next.modes)[0] || 'mode-1');
+      setSelectedIds(new Set());
+      setHiddenTypes(new Set());
+      setHiddenSubGroups(new Set());
+      setActiveTab('ALL');
+      showToast(successMsg ?? `Successfully imported ${next.variables.length} tokens`);
+    } catch (e) {
+      console.error('Parsing Error', e);
+      showToast('Failed to read file. Use a Figma Variables JSON export or a CSV with Name and Value columns.', 'error');
     }
-  }, []);
+  }, [showToast]);
+
+  const readFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => loadData(ev.target?.result as string);
+    reader.onerror = () => showToast('Could not read this file.', 'error');
+    reader.readAsText(file);
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        loadData(text);
-      };
-      reader.readAsText(file);
-    }
+    if (file) readFile(file);
     // Reset input value to allow same file upload again
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleReset = () => {
-     loadData(DEMO_DATA_STR);
-     showToast("Reset to default demo data", "success");
+    setSearchTerm('');
+    loadData(DEMO_DATA_STR, 'Reset to default demo data');
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    showToast(`Copied: ${text.substring(0, 20)}${text.length > 20 ? '...' : ''}`);
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Copied: ${text.substring(0, 20)}${text.length > 20 ? '...' : ''}`);
+    } catch {
+      showToast('Copy failed: clipboard access was refused.', 'error');
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -224,7 +116,7 @@ const App: React.FC = () => {
     }
   };
 
-  const exportSelection = (format: 'json' | 'csv') => {
+  const exportSelection = (format: 'json' | 'csv' | 'css') => {
     const itemsToExport = data.filter(i => selectedIds.has(i.id));
     if (itemsToExport.length === 0) return;
 
@@ -234,6 +126,8 @@ const App: React.FC = () => {
         return acc;
       }, {} as Record<string, unknown>);
       downloadBlob(JSON.stringify(output, null, 2), 'tokens.json', 'application/json');
+    } else if (format === 'css') {
+      downloadBlob(toCssVariables(itemsToExport), 'tokens.css', 'text/css');
     } else {
       const csvContent = jsonToCSV(itemsToExport);
       downloadBlob(csvContent, 'tokens.csv', 'text/csv');
@@ -250,19 +144,14 @@ const App: React.FC = () => {
     copyToClipboard(JSON.stringify(output, null, 2));
   };
 
-  const toggleTypeFilter = (type: string) => {
-      const newSet = new Set(visibleTypes);
-      if(newSet.has(type)) newSet.delete(type);
-      else newSet.add(type);
-      setVisibleTypes(newSet);
+  const toggled = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
   };
 
-  const toggleSubGroupFilter = (subGroup: string) => {
-      const newSet = new Set(visibleSubGroups);
-      if(newSet.has(subGroup)) newSet.delete(subGroup);
-      else newSet.add(subGroup);
-      setVisibleSubGroups(newSet);
-  };
+  const toggleTypeFilter = (type: string) => setHiddenTypes(prev => toggled(prev, type));
+  const toggleSubGroupFilter = (subGroup: string) => setHiddenSubGroups(prev => toggled(prev, subGroup));
 
   // --- Filtering & Derived State ---
 
@@ -279,34 +168,28 @@ const App: React.FC = () => {
     let relevantItems = activeTab === 'ALL' ? data : data.filter(i => i.group === activeTab);
     
     // 2. Filter by Visible Types (Hides categories that don't match selected types)
-    relevantItems = relevantItems.filter(i => visibleTypes.has(i.type));
+    relevantItems = relevantItems.filter(i => !hiddenTypes.has(i.type));
 
     const subs = new Set(relevantItems.map(i => i.subGroup || 'General'));
     return Array.from(subs).sort();
-  }, [data, activeTab, visibleTypes]);
+  }, [data, activeTab, hiddenTypes]);
 
-  // Calculate if any active filter is applied for Badge Logic
-  const hasActiveCategoryFilter = useMemo(() => {
-      // Check if any of the CURRENTLY RELEVANT subgroups are unchecked
-      return uniqueSubGroups.some(sg => !visibleSubGroups.has(sg));
-  }, [uniqueSubGroups, visibleSubGroups]);
-
-  const hasActiveTypeFilter = visibleTypes.size < uniqueTypes.length;
+  const hasActiveCategoryFilter = uniqueSubGroups.some(sg => hiddenSubGroups.has(sg));
+  const hasActiveTypeFilter = uniqueTypes.some(type => hiddenTypes.has(type));
   const showFilterBadge = hasActiveCategoryFilter || hasActiveTypeFilter;
-
 
   const filteredData = useMemo(() => {
     return data.filter(item => {
       const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
                             item.displayValue.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesTab = activeTab === 'ALL' || item.group === activeTab;
-      const matchesType = visibleTypes.has(item.type);
+      const matchesType = !hiddenTypes.has(item.type);
       const itemSubGroup = item.subGroup || 'General';
-      const matchesSubGroup = visibleSubGroups.has(itemSubGroup);
+      const matchesSubGroup = !hiddenSubGroups.has(itemSubGroup);
 
       return matchesSearch && matchesTab && matchesType && matchesSubGroup;
     });
-  }, [data, searchTerm, activeTab, visibleTypes, visibleSubGroups]);
+  }, [data, searchTerm, activeTab, hiddenTypes, hiddenSubGroups]);
 
   const groupedDisplayData = useMemo(() => {
     const sections: Record<string, TokenItem[]> = {};
@@ -332,34 +215,32 @@ const App: React.FC = () => {
 
 
   const toggleAllSubGroups = () => {
-    const allRelevant = uniqueSubGroups;
-    const allSelected = allRelevant.every(sg => visibleSubGroups.has(sg));
-    const newSet = new Set(visibleSubGroups);
-    if (allSelected) {
-        allRelevant.forEach(sg => newSet.delete(sg));
-    } else {
-        allRelevant.forEach(sg => newSet.add(sg));
-    }
-    setVisibleSubGroups(newSet);
+    const allShown = uniqueSubGroups.every(sg => !hiddenSubGroups.has(sg));
+    const next = new Set(hiddenSubGroups);
+    uniqueSubGroups.forEach(sg => (allShown ? next.add(sg) : next.delete(sg)));
+    setHiddenSubGroups(next);
   };
+
+  const allViewSelected = filteredData.length > 0 && filteredData.every(i => selectedIds.has(i.id));
 
   // --- Render ---
 
   return (
     <div 
       className="min-h-screen bg-zinc-950 flex flex-col"
-      onDragEnter={() => setDragActive(true)}
-      onDragLeave={() => setDragActive(false)}
-      onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDragActive(true);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragActive(false);
         const file = e.dataTransfer.files[0];
-        if(file) {
-            const reader = new FileReader();
-            reader.onload = (ev) => loadData(ev.target?.result as string);
-            reader.readAsText(file);
-        }
+        if (file) readFile(file);
       }}
     >
       {/* Full screen Drop overlay */}
@@ -388,6 +269,7 @@ const App: React.FC = () => {
                 <input 
                   type="text" 
                   placeholder="Search tokens..." 
+                  aria-label="Search tokens"
                   className="w-full h-9 rounded-md bg-zinc-900 border border-zinc-800 pl-9 pr-4 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-zinc-600"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -408,6 +290,7 @@ const App: React.FC = () => {
                 onClick={() => fileInputRef.current?.click()}
                 className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-300 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:border-zinc-600 rounded-md transition-all"
                 title="Import JSON/CSV"
+                aria-label="Import JSON or CSV"
               >
                 <CloudUpload size={16} />
                 <span className="hidden md:inline">Import</span>
@@ -417,6 +300,7 @@ const App: React.FC = () => {
                 onClick={handleReset}
                 className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-md transition-colors"
                 title="Reset to Demo Data"
+                aria-label="Reset to demo data"
               >
                 <RefreshCcw size={18} />
               </button>
@@ -449,24 +333,37 @@ const App: React.FC = () => {
 
       {/* Main Grid */}
       <main className="flex-1 container mx-auto px-4 py-6">
-        <div className="mb-6 flex items-center justify-between sticky top-32 z-20">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 sticky top-32 z-20">
           <div className="flex items-center gap-4">
-             <p className="text-sm text-zinc-500">
+             <p className="whitespace-nowrap text-sm text-zinc-500">
                 Showing {filteredData.length} tokens
             </p>
+            {Object.keys(doc.modes).length > 1 && (
+              <select
+                aria-label="Mode"
+                value={modeId}
+                onChange={(e) => setModeId(e.target.value)}
+                className="h-8 rounded-lg bg-zinc-900 border border-zinc-700 px-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                {Object.entries(doc.modes).map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+            )}
           </div>
 
-          <div className="flex gap-3 relative">
+          <div ref={filterRef} className="flex gap-3 relative ml-auto">
             <button 
               onClick={selectAll} 
-              className="px-3 py-1.5 text-sm font-medium text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-lg transition-colors"
+              className="whitespace-nowrap px-3 py-1.5 text-sm font-medium text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-lg transition-colors"
             >
-              {selectedIds.size === filteredData.length && filteredData.length > 0 ? 'Deselect All' : 'Select All View'}
+              {allViewSelected ? 'Deselect All' : 'Select All View'}
             </button>
             
             {/* Filter Dropdown Trigger */}
             <button 
               onClick={() => setFilterOpen(!filterOpen)}
+              aria-expanded={filterOpen}
               className={`flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors border ${filterOpen ? 'bg-zinc-800 border-zinc-600 text-white' : 'bg-transparent border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600'}`}
             >
                 <Filter size={14} />
@@ -477,7 +374,7 @@ const App: React.FC = () => {
 
             {/* Filter Dropdown */}
             {filterOpen && (
-                <div ref={filterRef} className="absolute right-0 top-full mt-2 w-72 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl shadow-black p-4 z-50">
+                <div className="absolute right-0 top-full mt-2 w-72 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl shadow-black p-4 z-50">
                     
                     {/* Filter by Type */}
                     <div className="mb-4">
@@ -489,7 +386,7 @@ const App: React.FC = () => {
                                 <button
                                     key={type}
                                     onClick={() => toggleTypeFilter(type)}
-                                    className={`px-2 py-1 rounded text-xs border transition-colors ${visibleTypes.has(type) ? 'bg-blue-600/20 border-blue-600 text-blue-300' : 'border-zinc-700 text-zinc-400 hover:border-zinc-500'}`}
+                                    className={`px-2 py-1 rounded text-xs border transition-colors ${!hiddenTypes.has(type) ? 'bg-blue-600/20 border-blue-600 text-blue-300' : 'border-zinc-700 text-zinc-400 hover:border-zinc-500'}`}
                                 >
                                     {type.toLowerCase()}
                                 </button>
@@ -504,20 +401,20 @@ const App: React.FC = () => {
                         <div className="flex justify-between items-center mb-2">
                              <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Categories</span>
                              <button onClick={toggleAllSubGroups} className="text-[10px] text-blue-400 hover:text-blue-300">
-                                {uniqueSubGroups.every(sg => visibleSubGroups.has(sg)) ? 'Deselect All' : 'Select All'}
+                                {uniqueSubGroups.every(sg => !hiddenSubGroups.has(sg)) ? 'Deselect All' : 'Select All'}
                              </button>
                         </div>
                         <div className="max-h-60 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
                             {uniqueSubGroups.length > 0 ? (
                                 uniqueSubGroups.map(subGroup => (
                                  <label key={subGroup} className="flex items-center gap-2 cursor-pointer hover:bg-zinc-800 p-1.5 rounded-lg transition-colors group">
-                                    <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${visibleSubGroups.has(subGroup) ? 'bg-blue-600 border-blue-600' : 'border-zinc-600 group-hover:border-zinc-500'}`}>
-                                        {visibleSubGroups.has(subGroup) && <Check size={10} className="text-white"/>}
+                                    <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${!hiddenSubGroups.has(subGroup) ? 'bg-blue-600 border-blue-600' : 'border-zinc-600 group-hover:border-zinc-500'}`}>
+                                        {!hiddenSubGroups.has(subGroup) && <Check size={10} className="text-white"/>}
                                     </div>
                                     <input 
                                         type="checkbox" 
-                                        className="hidden" 
-                                        checked={visibleSubGroups.has(subGroup)}
+                                        className="sr-only" 
+                                        checked={!hiddenSubGroups.has(subGroup)}
                                         onChange={() => toggleSubGroupFilter(subGroup)}
                                     />
                                     <span className="text-sm text-zinc-300 truncate w-full" title={subGroup}>{subGroup}</span>
@@ -569,45 +466,56 @@ const App: React.FC = () => {
       </main>
 
       {/* Floating Action Bar */}
-      <div className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-40 transition-all duration-300 ${selectedIds.size > 0 ? 'translate-y-0 opacity-100' : 'translate-y-20 opacity-0 pointer-events-none'}`}>
-         <div className="bg-zinc-900 border border-zinc-700 shadow-2xl shadow-black/50 rounded-2xl p-2 flex items-center gap-2 pl-4">
-            <span className="text-sm font-medium text-zinc-100 mr-2 flex items-center gap-2">
+      <div className={`fixed bottom-20 left-1/2 -translate-x-1/2 z-40 transition-all duration-300 ${selectedIds.size > 0 ? 'visible translate-y-0 opacity-100' : 'invisible translate-y-20 opacity-0 pointer-events-none'}`}>
+         <div className="bg-zinc-900 border border-zinc-700 shadow-2xl shadow-black/50 rounded-2xl p-2 flex items-center gap-1 sm:gap-2 sm:pl-4 w-max max-w-[calc(100vw-1rem)]">
+            <span className="text-sm font-medium text-zinc-100 sm:mr-2 flex items-center gap-2">
               <div className="bg-blue-600 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center font-bold">
                 {selectedIds.size}
               </div>
-              Selected
+              <span className="hidden sm:inline">Selected</span>
             </span>
             
-            <div className="h-4 w-[1px] bg-zinc-700 mx-1"></div>
+            <div className="h-4 w-[1px] bg-zinc-700 sm:mx-1"></div>
 
             <button 
               onClick={copySelectionJson}
-              className="flex items-center gap-2 px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
+              className="flex items-center gap-2 px-2 sm:px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
             >
-              <Copy size={16} />
-              Copy JSON
+              <Copy size={16} className="hidden sm:block" />
+              <span className="whitespace-nowrap">Copy<span className="hidden sm:inline"> JSON</span></span>
             </button>
 
             <button 
                onClick={() => exportSelection('json')}
-               className="flex items-center gap-2 px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
+               className="flex items-center gap-2 px-2 sm:px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
             >
-              <Download size={16} />
+              <Download size={16} className="hidden sm:block" />
               JSON
             </button>
             
             <button 
                onClick={() => exportSelection('csv')}
-               className="flex items-center gap-2 px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
+               className="flex items-center gap-2 px-2 sm:px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
             >
-              <Grid size={16} />
+              <Grid size={16} className="hidden sm:block" />
               CSV
             </button>
 
-            <div className="h-4 w-[1px] bg-zinc-700 mx-1"></div>
+            <button 
+               onClick={() => exportSelection('css')}
+               className="flex items-center gap-2 px-2 sm:px-3 py-1.5 hover:bg-zinc-800 rounded-lg text-sm font-medium text-zinc-300 hover:text-white transition-colors"
+               title="Export as CSS variables"
+            >
+              <Braces size={16} className="hidden sm:block" />
+              CSS
+            </button>
+
+            <div className="h-4 w-[1px] bg-zinc-700 sm:mx-1"></div>
 
              <button 
                onClick={() => setSelectedIds(new Set())}
+               title="Clear selection"
+               aria-label="Clear selection"
                className="p-2 hover:bg-red-500/20 rounded-lg text-zinc-400 hover:text-red-400 transition-colors"
             >
               <Trash2 size={16} />
@@ -626,7 +534,7 @@ const App: React.FC = () => {
 
       {/* Toast Notification */}
       {toast && (
-          <div className={`fixed top-20 right-4 z-50 px-4 py-3 rounded-lg shadow-xl border flex items-center gap-3 animate-in slide-in-from-right-5 fade-in duration-300 ${toast.type === 'error' ? 'bg-red-950/80 border-red-900 text-red-200' : 'bg-zinc-800/90 border-zinc-700 text-white'}`}>
+          <div role="status" className={`fixed top-20 right-4 z-50 px-4 py-3 rounded-lg shadow-xl border flex items-center gap-3 animate-in slide-in-from-right-5 fade-in duration-300 ${toast.type === 'error' ? 'bg-red-950/80 border-red-900 text-red-200' : 'bg-zinc-800/90 border-zinc-700 text-white'}`}>
             {toast.type === 'success' ? <Check size={16} className="text-emerald-500" /> : <div className="w-2 h-2 rounded-full bg-red-500" />}
             <span className="text-sm font-medium">{toast.msg}</span>
           </div>
